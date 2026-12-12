@@ -190,11 +190,22 @@ const find = (s, pred) => legalMoves(s).find(pred);
 // --- invasion: only a lone BRAIN scores, and only after surviving a turn ---
 {
   const g0 = goalRank(0, SIZE); // BLUE's target rank
-  // BLUE lone BRAIN already on the goal rank; RED to move and far away
-  const s = pos({ [at(0, g0)]: brainOf(0), [at(SIZE - 1, 0)]: brainOf(1) }, 1);
-  const quiet = legalMoves(s).find((m) => (m.to ?? m.target) !== at(0, g0));
-  const n = applyMove(s, quiet);
-  ok("invasion scores once BLUE's turn comes round", n.winner === 0 && n.reason === "invasion");
+  // BLUE lone BRAIN already on the goal rank; RED to move and far away. The
+  // BODY is there only so BLUE has a move that leaves the BRAIN where it is.
+  const s = pos(
+    { [at(0, g0)]: brainOf(0), [at(2, 2)]: bodyOf(0), [at(SIZE - 1, 0)]: brainOf(1) },
+    1
+  );
+  // Any move that neither captures the intruder nor is the intruder leaving.
+  const quiet = (p) =>
+    legalMoves(p).find((m) => (m.to ?? m.target) !== at(0, g0) && m.from !== at(0, g0));
+
+  // invasionSurvive is 2: one enemy reply is not enough.
+  const n1 = applyMove(s, quiet(s));
+  ok("surviving one turn is not yet an invasion", n1.winner === null);
+  const n2 = applyMove(n1, quiet(n1)); // BLUE marks time
+  const n = applyMove(n2, quiet(n2)); // RED replies a second time
+  ok("invasion scores on the second survived turn", n.winner === 0 && n.reason === "invasion");
 
   // a mounted BRAIN on the goal rank does not score
   const s2 = pos({ [at(0, g0)]: stackOf(0), [at(SIZE - 1, 0)]: brainOf(1) }, 1);
