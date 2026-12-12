@@ -785,8 +785,15 @@ let aiSide, swapPending, swapUsed;
 let teach = null; // tutorial progress, or null during a real game
 let paused = false; // watch mode only
 
-/** Only swap on a real advantage — never on evaluation noise. */
-const SWAP_MARGIN = 20;
+/**
+ * How far above the MEDIAN opening a move must score before the pie rule takes
+ * it. Comparing against an absolute evaluation does not work: the evaluator's
+ * baseline drifts with search depth, so one fixed cut-off either never fires or
+ * always fires. Every legal opening scored at the same depth gives a reference
+ * that moves with the depth, which is what makes the rule level-independent.
+ * The margin itself is only a guard against evaluation noise.
+ */
+const SWAP_MARGIN = 10;
 
 /** 'ai' = you vs AI, 'human' = two people, 'watch' = AI vs AI. */
 const opponent = () => (teach ? "human" : $("opponent").value);
@@ -1180,12 +1187,29 @@ function play(m) {
   if (aiToMove() && !paused) aiTurn();
 }
 
+/**
+ * Was the opening just played a strong one, or a fair one? Scores every opening
+ * that was available, at the same depth the game itself is played at, and
+ * compares the one actually chosen against the median of that field.
+ */
+function openingWasStrong(before, after, depth) {
+  const opener = 1 - after.turn;
+  const field = legalMoves(before)
+    .map((m) => search(applyMove(before, m), depth, opener).score)
+    .sort((a, b) => a - b);
+  if (!field.length) return false;
+  const mid = field.length >> 1;
+  const median = field.length % 2 ? field[mid] : (field[mid - 1] + field[mid]) / 2;
+  return search(after, depth, opener).score > median + SWAP_MARGIN;
+}
+
 function aiSwapDecision() {
   busy = true;
   render();
   setTimeout(() => {
-    const depth = Math.max(2, Number($("level").value) - 1);
-    const take = search(state, depth, 1 - state.turn).score > SWAP_MARGIN;
+    // Judge the opening at the strength the game is actually played at.
+    const depth = Number($("level").value);
+    const take = openingWasStrong(history[history.length - 1], state, depth);
     busy = false;
     resolveSwap(take);
   }, 260);
