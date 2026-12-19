@@ -726,6 +726,9 @@ function search(s, depth, me, alpha = -Infinity, beta = Infinity) {
  * self-play games do not all follow the same line.
  */
 function chooseMove(s, depth, rng = Math.random, temperature = 0) {
+  // A non-finite temperature would make every move fall outside the slack
+  // window and leave nothing to pick from, far from wherever it came in.
+  const temp = Number.isFinite(temperature) ? Math.max(0, temperature) : 0;
   const me = s.turn;
   const moves = movesOrPass(s);
   if (moves.length === 1) return moves[0];
@@ -734,11 +737,11 @@ function chooseMove(s, depth, rng = Math.random, temperature = 0) {
     return { m, score: search(ns, depth - 1, me).score };
   });
   scored.sort((a, b) => b.score - a.score);
-  if (temperature <= 0) {
+  if (temp <= 0) {
     const top = scored.filter((x) => x.score === scored[0].score);
     return top[(rng() * top.length) | 0].m;
   }
-  const slack = temperature * 60;
+  const slack = temp * 60;
   const pool = scored.filter((x) => x.score >= scored[0].score - slack);
   return pool[(rng() * pool.length) | 0].m;
 }
